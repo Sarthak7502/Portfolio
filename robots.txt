@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sarthak7502.github.io/Portfolio/sitemap.xml
