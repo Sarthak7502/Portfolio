@@ -1,7 +1,7 @@
 /* Sarthak Owner Studio bridge. Set the deployment origin before publishing. */
 (() => {
   'use strict';
-  const OWNER_STUDIO_ORIGIN = 'https://sarthak-owner-studio-bm5b8v08l-sarthak-a6eb.vercel.app';
+  const OWNER_STUDIO_ORIGIN = 'https://sarthak-owner-studio.vercel.app';
   const CONSENT_KEY = 'sj-owner-studio-consent-v2';
   const consent = () => localStorage.getItem(CONSENT_KEY) === 'yes';
   const endpoint = path => `${OWNER_STUDIO_ORIGIN}${path}`;
