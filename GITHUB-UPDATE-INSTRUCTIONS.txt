@@ -1,0 +1,14 @@
+VOCALSPLIT PORTFOLIO UPDATE
+
+This package contains the portfolio files with VocalSplit AI added under Profile > Work and a LUMA response that opens the standalone app in a new tab after the app is deployed.
+
+IMPORTANT: app.js in this package includes the previously working automatic LUMA conversation-save implementation (60-second idle save and retry handling) plus the VocalSplit integration. Do not replace it with an older app.js from any earlier ZIP.
+
+HOW TO APPLY
+1. Extract this ZIP.
+2. Copy the CONTENTS of the portfolio folder into the root of your cloned Portfolio repository.
+3. Allow Windows to merge folders and replace matching files.
+4. Before committing, verify app.js contains CONVERSATION_IDLE_MS and VocalSplit AI handling.
+5. Commit and push using GitHub Desktop.
+
+The VocalSplit app URL is intentionally blank in profile.js until the separate app has been securely deployed. The Work card will show 'Standalone deployment in progress' until then.

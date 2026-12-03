@@ -7,6 +7,7 @@
     if (localProfile) data = JSON.parse(localProfile);
   } catch (error) { console.warn("Saved profile preview could not be loaded.", error); }
   const $ = (selector, root = document) => root.querySelector(selector);
+  let currentSessionId = `session-${Date.now()}`;
 
   // Theme
   const themeToggle = $("#themeToggle");
@@ -29,12 +30,38 @@
   $("#educationStrip").innerHTML = (data.education || []).map(item => `
     <article><span class="mini-label">EDUCATION</span><h3>${escapeHTML(item.qualification)}</h3><p>${escapeHTML(item.institution)}</p><small>${escapeHTML(item.dates)}</small></article>
   `).join("");
+
+  // VocalSplit AI is a separate hosted application. Keep the URL empty until deployment is complete.
+  const vocalSplitUrl = typeof data.vocalSplitAppUrl === "string" ? data.vocalSplitAppUrl.trim() : "";
+  const vocalSplitReady = /^https:\/\//i.test(vocalSplitUrl);
+  function vocalSplitHref(source = "work") {
+    if (!vocalSplitReady) return "";
+    try {
+      const url = new URL(vocalSplitUrl);
+      if (window.SJOwnerBridge?.hasConsent?.()) {
+        url.searchParams.set("sj_analytics_consent", "yes");
+        url.searchParams.set("sj_session", currentSessionId);
+      }
+      url.searchParams.set("sj_source", source);
+      return url.toString();
+    } catch { return ""; }
+  }
+
   $("#projectGrid").innerHTML = (data.projects || []).map(item => `
-    <article class="project-card"><span class="card-index">${escapeHTML(item.type)}</span><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.description)}</p>${item.link ? `<a href="${escapeAttr(item.link)}" target="_blank" rel="noopener">${escapeHTML(item.action || "Explore")} ↗</a>` : `<span class="coming-soon">${escapeHTML(item.action || "Details available on request")}</span>`}</article>
+    <article class="project-card"><span class="card-index">${escapeHTML(item.type)}</span><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.description)}</p>${item.appKey === "vocalsplit" ? (vocalSplitReady ? `<a href="${escapeAttr(vocalSplitHref("work"))}" data-vocalsplit-launch="work" target="_blank" rel="noopener noreferrer">${escapeHTML(item.action || "Open app")} ↗</a>` : `<span class="coming-soon">Standalone deployment in progress</span>`) : item.link ? `<a href="${escapeAttr(item.link)}" target="_blank" rel="noopener">${escapeHTML(item.action || "Explore")} ↗</a>` : `<span class="coming-soon">${escapeHTML(item.action || "Details available on request")}</span>`}</article>
   `).join("");
+  $("#projectGrid").addEventListener("click", event => {
+    const link = event.target.closest("a[data-vocalsplit-launch]");
+    if (!link) return;
+    window.SJOwnerBridge?.track?.({event_type:"other",category:"vocalsplit",page_path:location.pathname,session_id:currentSessionId,details:{product:"VocalSplit AI",action:"app_open",source:"work"}});
+  });
 
   // Chat assistant: source-grounded local responses; optional backend integration.
   const chatMessages = $("#chatMessages");
+  chatMessages.addEventListener("click", event => {
+    const link = event.target.closest("a[data-vocalsplit-launch]");
+    if (link) window.SJOwnerBridge?.track?.({event_type:"other",category:"vocalsplit",page_path:location.pathname,session_id:currentSessionId,details:{product:"VocalSplit AI",action:"app_open",source:"luma"}});
+  });
   const chatForm = $("#chatForm");
   const chatInput = $("#chatInput");
   const prompts = document.querySelectorAll("[data-prompt]");
@@ -69,7 +96,6 @@
     chatMessages.appendChild(row); chatMessages.scrollTop = chatMessages.scrollHeight;
     return row;
   }
-
   function addMessage(text, role = "assistant", html = false) {
     const row = document.createElement("div");
     row.className = `message ${role === "user" ? "user-message" : "assistant-message"}`;
@@ -104,10 +130,7 @@
   }
 
   let identityStep = "relationship";
-  let currentSessionId = `session-${Date.now()}`;
   let currentTranscript = [];
-
-  // Conversation save state
   const createConversationState = (transcript) => ({
     transcript,
     savedCount: 0,
@@ -118,12 +141,9 @@
     retryTimer: null,
     saveQueued: false
   });
-
   let conversationState = createConversationState(currentTranscript);
-
   const CONVERSATION_IDLE_MS = 60 * 1000;
   const CONVERSATION_RETRY_MS = 15 * 1000;
-
   let visitorContext = { name: "", relationship: "", category: "unknown" };
 
   function addChoices(items) {
@@ -241,7 +261,6 @@
     const match = text.match(/\b(father|dad|daddy|mother|mom|mummy|parent|sister|brother|sibling|son|daughter|wife|husband|cousin|aunt|uncle|grandma|grandmother|grandpa|grandfather|friend|bestie|buddy|girlfriend|boyfriend|partner|colleague|coworker|manager|recruiter|hr|talent acquisition|client|customer|teacher|mentor)\b/i);
     return match ? match[1] : "";
   }
-
   function inlineVisitorName(text) {
     let m = text.match(/(?:my name is|call me|this is)\s+([A-Z][a-z]{1,25})/i);
     if (!m) m = text.match(/,\s*([A-Z][a-z]{1,25})\s*$/);
@@ -252,21 +271,17 @@
     }
     return m ? m[1] : "";
   }
-
   function beginRecruiterFlow() {
     visitorContext.category = "recruiter";
     identityStep = "recruiter-company";
     addMessage("Great to meet you. Which company or organisation are you hiring for?");
   }
-
   function safeLink(text, href) {
     return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
   }
-
   function addSuggestions(items) {
     addChoices(items.map(x => ({label:x, value:x})));
   }
-
   function profileSummary() {
     const person = data.personality || {};
     const hobbies = Array.isArray(data.hobbies) ? data.hobbies : [];
@@ -307,7 +322,6 @@
       <div class="intro-signoff">A people person with a technical lens, a builder’s mindset and plenty still to explore.</div>
     </article>`;
   }
-
   function normalizeQuestion(question) {
     let text=String(question||"").toLowerCase().trim();
     [[/\bcarrer\b/g,"career"],[/\bcarear\b/g,"career"],[/\bintrests?\b/g,"interests"],[/\binterset(s)?\b/g,"interest$1"],[/\bprojetcs?\b/g,"projects"],[/\btecnical\b/g,"technical"],[/\btecnology\b/g,"technology"],[/\brecoginition\b/g,"recognition"],[/\bhobbys\b/g,"hobbies"],[/\bgmaing\b/g,"gaming"],[/\bgaiming\b/g,"gaming"],[/\bpicutre\b/g,"picture"],[/\bpictur\b/g,"picture"],[/\bale\b/g,"alive"],[/\brecuiter\b/g,"recruiter"],[/\bexperiance\b/g,"experience"],[/\bmanagment\b/g,"management"],[/\bteck\b/g,"tech"],[/\bappss\b/g,"apps"]].forEach(([p,v])=>text=text.replace(p,v));
@@ -353,6 +367,12 @@
 
     if (/(play|mini game|game|play lab)/.test(q)) {
       return "Welcome to the Play Lab:\n• <a href=\"#reactionStart\">Reaction Sprint</a> - test your reflexes\n• <a href=\"#memoryStart\">Neon Sequence</a> - remember and repeat the light pattern\n• <a href=\"#wordScramble\">Word Flip</a> - solve a timed vocabulary scramble\n• <a href=\"#journeyScenario\">Customer Journey Rescue</a> - make customer-success decisions";
+    }
+
+    if (/(vocal.?split|vocal separator|vocal separation|separate vocals|remove vocals|remove the vocals|instrumental track|karaoke track|acapella|a cappella|audio separator)/.test(q)) {
+      const href = vocalSplitHref("luma");
+      if (href) return `Absolutely. Sarthak built VocalSplit AI, a standalone audio workspace for separating vocals and accompaniment, previewing stems and exporting audio. <a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer" data-vocalsplit-launch="luma">Open VocalSplit AI in a new tab ↗</a>`;
+      return "Sarthak has built VocalSplit AI using FastAPI and Demucs. The complete standalone app is being prepared for public hosting, so its launch link is not live yet. Once deployed, you’ll be able to open it here in a new tab.";
     }
 
     if (/(technical project|projects|project|idea|built|made|created|research|paper|ieee|gesture|gmail|prototype|controller|voice assistant)/.test(q)) {
@@ -534,7 +554,6 @@
       addMessage(`Thanks, ${visitorContext.name || "there"}. Which role or position are you hiring for?`);
       return;
     }
-
     if (identityStep === "recruiter-role") {
       visitorContext.role = question.trim().slice(0,120);
       identityStep = "ready";
@@ -543,6 +562,7 @@
       addChoices([{label:"Professional journey",value:"Tell me about Sarthak’s professional journey"},{label:"Relevant projects",value:"Show me Sarthak’s documented projects and research"},{label:"Contact Sarthak",value:"How can I contact Sarthak?"}]);
       return;
     }
+
 
     const q = lower;
     if (/(recruit|hiring|talent acquisition|job opportunity|interview|candidate|hr manager)/.test(q)) {
@@ -584,19 +604,14 @@
       answerPrompt(question);
     }, 420);
   }
-
   chatForm.addEventListener("submit", event => {
     event.preventDefault();
     const question = chatInput.value.trim();
     if (question) sendWithTyping(question);
   });
-
   prompts.forEach(button => button.addEventListener("click", () => sendWithTyping(button.dataset.prompt)));
-
   $("#clearChat").addEventListener("click", () => {
-    // Save the previous conversation before creating a fresh one.
-    void finishSession(conversationState);
-
+    finishSession();
     chatMessages.innerHTML = "";
     currentSessionId = `session-${Date.now()}`;
     currentTranscript = [];
@@ -604,7 +619,6 @@
     window.__sjSessionSent = false;
     visitorContext = { name: "", relationship: "", category: "unknown" };
     identityStep = "relationship";
-
     addMessage("A fresh conversation. Who’s visiting today? You can tell me your relationship or choose below.");
     addChoices([
       { label: "Family 💛", value: "Family" },
@@ -617,7 +631,6 @@
 
   // Public-site event bridge. No private dashboard or owner password is shipped to GitHub Pages.
   const currentCategory = () => visitorContext.category && visitorContext.category !== "unknown" ? visitorContext.category : relationshipKey(visitorContext.relationship);
-
   function logEvent(type, details={}) {
     if (window.SJOwnerBridge) window.SJOwnerBridge.track({
       event_type: ({visit:"page_view",chat_session_saved:"chat_session_saved",recruiter_lead:"recruiter_lead"})[type] || type,
@@ -626,17 +639,14 @@
       page_path: location.pathname, details
     });
   }
-
   function makeIdempotencyKey() {
     if (window.crypto && typeof window.crypto.randomUUID === "function") {
       return window.crypto.randomUUID();
     }
-
     const bytes = new Uint8Array(16);
     window.crypto.getRandomValues(bytes);
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-
     const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
     return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
   }
@@ -644,10 +654,8 @@
   function scheduleConversationSave(state = conversationState, delay = CONVERSATION_IDLE_MS) {
     if (!state || !state.transcript.length || !window.SJOwnerBridge ||
         (typeof window.SJOwnerBridge.hasConsent === "function" && !window.SJOwnerBridge.hasConsent())) return;
-
     clearTimeout(state.saveTimer);
     clearTimeout(state.retryTimer);
-
     state.saveTimer = window.setTimeout(() => {
       void finishSession(state);
     }, delay);
@@ -655,9 +663,7 @@
 
   async function finishSession(state = conversationState) {
     if (!state || state.savedCount >= state.transcript.length) return true;
-
     if (!window.SJOwnerBridge || typeof window.SJOwnerBridge.saveConversation !== "function") return false;
-
     if (typeof window.SJOwnerBridge.hasConsent === "function" && !window.SJOwnerBridge.hasConsent()) return false;
 
     if (state.inFlight) {
@@ -669,23 +675,13 @@
       const startIndex = state.savedCount;
       const endIndex = state.transcript.length;
       const transcriptSnapshot = state.transcript.slice(startIndex, endIndex);
-
       if (!transcriptSnapshot.length) return true;
 
       // Freeze each payload while it is being retried. A UUID must never be
       // reused with a changed transcript, even if the visitor keeps chatting.
       if (!state.idempotencyKey) state.idempotencyKey = makeIdempotencyKey();
-
-      const questions = transcriptSnapshot
-        .filter(item => item.role === "user")
-        .map(item => item.text);
-
-      const summary = questions
-        .slice(0, 4)
-        .map(question => `• ${question}`)
-        .join("\\n")
-        .slice(0, 520) || "Portfolio visit";
-
+      const questions = transcriptSnapshot.filter(item => item.role === "user").map(item => item.text);
+      const summary = questions.slice(0, 4).map(question => `• ${question}`).join("\\n").slice(0, 520) || "Portfolio visit";
       state.pendingSave = {
         endIndex,
         payload: {
@@ -699,10 +695,8 @@
     }
 
     const pending = state.pendingSave;
-
     state.inFlight = (async () => {
       let saved = false;
-
       try {
         saved = await window.SJOwnerBridge.saveConversation(pending.payload);
       } catch (error) {
@@ -713,22 +707,15 @@
         state.savedCount = pending.endIndex;
         state.idempotencyKey = null;
         state.pendingSave = null;
-
-        window.__sjSessionSent =
-          state === conversationState &&
-          state.savedCount >= state.transcript.length;
-
+        window.__sjSessionSent = state === conversationState && state.savedCount >= state.transcript.length;
         logEvent("chat_session_saved", { messageCount: pending.payload.transcript.length });
       } else {
         console.warn("LUMA conversation was not confirmed as saved. A retry is scheduled.");
-
         clearTimeout(state.retryTimer);
-
         state.retryTimer = window.setTimeout(() => {
           void finishSession(state);
         }, CONVERSATION_RETRY_MS);
       }
-
       return saved === true;
     })();
 
@@ -736,33 +723,25 @@
       return await state.inFlight;
     } finally {
       state.inFlight = null;
-
       if (state.saveQueued) {
         state.saveQueued = false;
-
-        if (state.savedCount < state.transcript.length) {
-          void finishSession(state);
-        }
+        if (state.savedCount < state.transcript.length) void finishSession(state);
       }
     }
   }
 
-  // Backup save when the visitor leaves the page.
   window.addEventListener("pagehide", () => {
     clearTimeout(conversationState.saveTimer);
     clearTimeout(conversationState.retryTimer);
     void finishSession(conversationState);
   });
-
   function logVisit(){
     if (!sessionStorage.getItem("sj-visit-recorded")) {
       logEvent("visit",{path:location.pathname,referrer:document.referrer||"direct"});
       sessionStorage.setItem("sj-visit-recorded","yes");
     }
   }
-
   logVisit();
-
   addChoices([
     {label:"Family 💛",value:"Family"},{label:"Friend 😄",value:"Friend"},
     {label:"Colleague 🤝",value:"Colleague"},{label:"Recruiter / Hiring",value:"Recruiter"},
@@ -792,7 +771,6 @@
   $("#wordSubmit").addEventListener("click",()=>{if($("#wordAnswer").value.trim().toUpperCase()===wordBank[wordIndex%wordBank.length][0]){logEvent("game_result", { game: "Word Flip", word: wordBank[wordIndex%wordBank.length][0], result: "correct" });clearInterval(wordInterval);$("#wordResult").textContent="Correct! Next word...";setTimeout(()=>{wordIndex++;loadWord()},700)}else revealWord("Not quite. Here's the answer.");});
   $("#wordReveal").addEventListener("click",()=>revealWord("Here you go."));
   $("#wordAnswer").addEventListener("keydown",e=>{if(e.key==="Enter")$("#wordSubmit").click()});loadWord();
-
   const journeyScenarios=[
     {q:"A new customer has signed up but has not completed onboarding. What should you do first?",opts:["Send a generic reminder and wait","Reach out, understand the blocker and guide the next step","Escalate without understanding the issue"],correct:1,why:"Start with the customer's context. Identify the blocker, then make the next action easy."},
     {q:"A customer has stopped using a key feature. What is the best next move?",opts:["Assume they no longer need it","Review usage and ask what changed","Send a long product manual"],correct:1,why:"Usage signals are a starting point. Pair data with a conversation to understand the cause."},
@@ -819,13 +797,11 @@
   const menuToggle=$("#menuToggle"), topnav=$("#topnav");
   menuToggle.addEventListener("click",()=>{const open=topnav.classList.toggle("open");menuToggle.setAttribute("aria-expanded",String(open));menuToggle.textContent=open?"×":"☰";});
   topnav.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{topnav.classList.remove("open");menuToggle.setAttribute("aria-expanded","false");menuToggle.textContent="☰"}));
-
   // Keep the active section visibly highlighted in both themes and on every screen size.
   const sectionLinks = [...topnav.querySelectorAll('a[href^="#"]')];
   const sectionTargets = sectionLinks
     .map(link => document.querySelector(link.getAttribute("href")))
     .filter(Boolean);
-
   function setActiveNav(id) {
     sectionLinks.forEach(link => {
       const active = link.getAttribute("href") === `#${id}`;
@@ -834,12 +810,10 @@
       else link.removeAttribute("aria-current");
     });
   }
-
   sectionLinks.forEach(link => link.addEventListener("click", () => {
     const id = link.getAttribute("href").slice(1);
     setActiveNav(id);
   }));
-
   if ("IntersectionObserver" in window) {
     const navObserver = new IntersectionObserver(entries => {
       const visible = entries.filter(entry => entry.isIntersecting)
@@ -857,14 +831,12 @@
     const stop=document.createElement("button");stop.textContent="Stop celebration";stop.className="celebration-stop";layer.appendChild(stop);
     const finish=()=>{audio.pause();layer.remove()};stop.addEventListener("click",finish);setTimeout(finish,20000);
   }
-
   document.addEventListener("click",e=>{if(e.target.closest('[data-birthday-celebrate]'))celebrateBirthday()});
 
   // Full viewport interactive starfield; background doesn't block scroll or clicks.
   const canvas = $("#starfield");
   const ctx = canvas.getContext("2d");
   let stars = [], width = 0, height = 0, pointer = { x: -1000, y: -1000 };
-
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = window.innerWidth; height = window.innerHeight;
@@ -877,7 +849,6 @@
       vy: (Math.random() - .5) * .22, hue: Math.random() * 300 + 40
     }));
   }
-
   function draw() {
     ctx.clearRect(0, 0, width, height);
     for (const star of stars) {
@@ -905,7 +876,6 @@
     }
     requestAnimationFrame(draw);
   }
-
   window.addEventListener("pointermove", e => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
   window.addEventListener("pointerleave", () => { pointer.x = -1000; pointer.y = -1000; });
   window.addEventListener("resize", resize);
@@ -914,6 +884,5 @@
   function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   }
-
   function escapeAttr(value) { return escapeHTML(value); }
 })();

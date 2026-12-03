@@ -45,7 +45,10 @@ window.PORTFOLIO_DATA = {
     { qualification: "Bachelor of Computer Applications", institution: "Jagannath University", dates: "2020 - 2023" },
     { qualification: "Commerce with Information Practices", institution: "ASN Senior Secondary School · CBSE", dates: "School education" }
   ],
+  // Set this to the deployed standalone VocalSplit AI URL after hosting the app.
+  vocalSplitAppUrl: "",
   projects: [
+    { title: "VocalSplit AI", type: "AI audio · Python · FastAPI · Demucs", description: "A standalone AI audio workspace for separating vocals and accompaniment, previewing stems and exporting results. Built with FastAPI and Demucs.", appKey: "vocalsplit", action: "Open standalone app" },
     { title: "Sentiment Analysis of AI Perception", type: "Research · IEEE Xplore", description: "Research paper presented at INDIACom 2025 on public perception and attitudes towards AI.", link: "https://ieeexplore.ieee.org/document/11115764", action: "Read paper" },
     { title: "Gesture-Based Media Controller", type: "Computer vision · Python", description: "A hands-free video controller using MediaPipe, OpenCV and Selenium to map hand gestures to playback actions.", link: "", action: "Project details" },
     { title: "Voice-Gmail Assistant", type: "Automation · Accessibility", description: "A voice-led concept for making Gmail interaction more intuitive and accessible.", link: "", action: "Project details" },
